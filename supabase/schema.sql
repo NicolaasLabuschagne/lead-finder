@@ -22,6 +22,7 @@ create table public.leads (
   follow_up      date,
   last_called    date,
   notes          text,
+  website_ready  boolean not null default false, -- is the site being built for them ready?
   created_at     timestamptz not null default now(),
   unique (user_id, lead_key)
 );
