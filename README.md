@@ -35,7 +35,7 @@ Notes are saved in your browser, but use **Export all** regularly as a backup. L
 
 ## Website with a database (Supabase)
 
-`web/` is an online version of the viewer. You sign in, import CSVs, and leads and call notes are stored in Supabase. Importing a business again updates its details and keeps your notes.
+`web/` is a sales board backed by Supabase. Sign in, import CSVs, and each business becomes a card you drag from Not called to Won. Click a card for its details, notes and follow-up date. Not interested leads leave the active stages but can be restored from the **Not interested** column, which is folded away after Won. Importing a business again updates its details and keeps its stage and notes.
 
 1. Create a project at supabase.com.
 2. SQL Editor → New query → paste `supabase/schema.sql` → Run.

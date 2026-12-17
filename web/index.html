@@ -5,15 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Leads</title>
+<meta name="theme-color" content="#121312">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23121312'/%3E%3Crect x='3' y='7' width='10' height='2.5' rx='1.2' fill='%23484c47'/%3E%3Crect x='3' y='7' width='7' height='2.5' rx='1.2' fill='%23c6ff00'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>Leads <span id="sub"></span></h1>
-  <div class="btns" id="actions" hidden>
-    <button id="exportView">Export filtered</button>
-    <button id="exportAll">Export all</button>
-    <button id="signOut">Sign out</button>
+  <h1>Leads</h1>
+  <span id="sub"></span>
+  <div id="actions" hidden>
+    <input type="search" id="q" aria-label="Search leads" placeholder="Search leads and notes">
+    <details class="menu" id="menu">
+      <summary aria-label="More actions"><svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="14" cy="2" r="1.5"/></svg></summary>
+      <div>
+        <button id="exportView">Export filtered</button>
+        <button id="exportAll">Export all</button>
+        <button id="signOut">Sign out</button>
+      </div>
+    </details>
     <label class="filebtn primary" id="importBtn">Import CSV<input type="file" id="file" accept=".csv" multiple></label>
   </div>
 </header>
@@ -34,32 +43,32 @@
   </div>
 
   <div id="app" hidden>
-    <div class="chips" id="chips"></div>
     <div class="toolbar">
-      <input type="search" id="q" aria-label="Search leads" placeholder="Search leads and notes">
+      <div class="chips" id="statuses" role="group" aria-label="Current site"></div>
       <select id="cat" aria-label="Category"><option value="">All categories</option></select>
-      <select id="outcomeFilter" aria-label="Outcome"></select>
       <select id="readyFilter" aria-label="New site">
         <option value="">Any new site</option>
         <option value="yes">New site ready</option>
         <option value="no">New site not ready</option>
       </select>
-      <select id="sortBy" class="sortby" aria-label="Sort by"></select>
-      <label class="check"><input type="checkbox" id="hideClosed"> Hide closed</label>
-      <span id="count"></span>
+      <button id="dueBtn" class="chip" aria-pressed="false" hidden></button>
+      <button id="clearFilters" hidden>Clear filters</button>
+      <div class="sort">
+        <select id="sortBy" aria-label="Sort cards"></select>
+        <button id="sortDir"></button>
+      </div>
     </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr id="headRow"></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
+    <p id="legacy" hidden></p>
+    <div id="board"></div>
   </div>
 </main>
-<div id="toast" role="status"></div>
+
+<aside id="panel" role="dialog" aria-label="Business details" tabindex="-1" inert></aside>
+<div id="toast" role="status"><span></span><button hidden>Undo</button></div>
 
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
+<script src="drag.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
