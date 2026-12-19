@@ -1,9 +1,11 @@
 // The Health card: a slowly turning sphere of circuit lines.
-// Each section (a lead stage for now, a client website later) owns one patch of the outer shell.
+// Each section (a client website) owns one patch of the outer shell; nothing else is drawn out there.
 // A section with a problem turns its patch red. Activity fires signals out from the core.
 //
 //   const core = createCore(canvas, { onSelect(section) {} });
 //   core.setSections([{ id, label, alert }]);  // alert: true paints that patch red
+//   core.setSections(list, { via: "in", from: id });  // fly into one patch, then show list (e.g. a category's sites)
+//   core.setSections(list, { via: "out", to: id });   // pull back to list, facing the patch you came from
 //   core.pulse();       // a signal from the core
 //   core.burst(id);     // signals run through one section's patch
 //   core.flash();       // the whole sphere flushes red for a moment (e.g. a failed save)
@@ -12,7 +14,17 @@
 // and shows a still picture when the computer asks for reduced motion.
 (function () {
   const TAU = Math.PI * 2;
-  const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+  // The layout comes from seeded numbers, so the same sections always give the same sphere: a patch keeps its
+  // place and its wiring when other sections come or go. Signals at run time stay truly random.
+  let rand = Math.random;
+  const seeded = (n) => () => { // mulberry32
+    n = (n + 0x6d2b79f5) | 0;
+    let t = Math.imul(n ^ (n >>> 15), 1 | n);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const hash = (str) => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  const rnd = (a = 1, b) => (b === undefined ? rand() * a : a + rand() * (b - a));
   const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
@@ -51,11 +63,46 @@
     const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), th = i * 2.399963;
     return [r * Math.cos(th), y, r * Math.sin(th)];
   };
-  // Outer shell: one round patch per section, spread out so they never overlap.
-  function outerPatches(k) {
-    const n = Math.max(k, 6); // at least six pieces, so a short list still makes a sphere
-    const ang = 1.5 / Math.sqrt(n);
-    return Array.from({ length: n }, (_, i) => ({ type: 0, c: fib(i, n), cos: Math.cos(ang * rnd(0.8, 1)), sec: i < k ? i : -1 }));
+  // Outer shell: one round patch per section and nothing else, so everything out there can be clicked.
+  // With no sections there is no outer shell. Section i always sits in slot i of SLOTS fixed places, so adding
+  // a section fills the next slot and leaves the others where they were. Past SLOTS the places spread out.
+  const SLOTS = 12;
+  const MIN_TRACES = 10, MIN_SPIKES = 3; // however many sections there are, each patch stays big enough to see and click
+  const outerAngle = (k) => 1.5 / Math.sqrt(Math.max(k, 6)); // a patch's radius in radians
+  const OUTER_PER = (k) => Math.max(MIN_TRACES, Math.round(SHELLS[0].n / Math.max(k, 6))); // traces per patch
+  function outerPatches(list) {
+    const k = list.length, ang = outerAngle(k), slots = Math.max(k, SLOTS);
+    return list.map((s, i) => {
+      rand = seeded(hash(s.id));
+      return { type: 0, c: fib(i, slots), cos: Math.cos(ang * rnd(0.8, 1)), sec: i, seed: hash(s.id) };
+    });
+  }
+  // Two directions at right angles to c, for laying things out around it
+  function around(c) {
+    const a = Math.abs(c[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let u = [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]];
+    const ul = Math.hypot(...u); u = u.map((q) => q / ul);
+    return [u, [c[1] * u[2] - c[2] * u[1], c[2] * u[0] - c[0] * u[2], c[0] * u[1] - c[1] * u[0]]];
+  }
+  // Focused on one spot (zoomed into a category): the sections sit in a tight cluster around it, slot i in a
+  // fixed place of a sunflower spiral, so the camera can stay close on the spot and see them all.
+  const FOCUS_R = 0.6, FOCUS_CAP = 0.15;
+  function clusterPatches(list, c) {
+    const [u, v] = around(c), slots = Math.max(list.length, SLOTS);
+    return list.map((s, i) => {
+      rand = seeded(hash(s.id));
+      const r = FOCUS_R * Math.sqrt((i + 0.5) / slots), th = i * 2.399963, sr = Math.sin(r), cr = Math.cos(r);
+      const d = [0, 1, 2].map((j) => c[j] * cr + (u[j] * Math.cos(th) + v[j] * Math.sin(th)) * sr);
+      return { type: 0, c: d, cos: Math.cos(FOCUS_CAP * rnd(0.85, 1)), sec: i, seed: hash(s.id) };
+    });
+  }
+  // A point inside a round patch, picked directly (picking anywhere and keeping hits misses small patches)
+  function pickInCap(p) {
+    const c = p.c, [u, v] = around(c);
+    const cosT = 1 - rand() * (1 - p.cos) * 0.85, sinT = Math.sqrt(1 - cosT * cosT), ph = rnd(TAU);
+    const d = [0, 1, 2].map((j) => c[j] * cosT + (u[j] * Math.cos(ph) + v[j] * Math.sin(ph)) * sinT);
+    const lat = Math.max(-1.45, Math.min(1.45, Math.asin(d[1])));
+    return [lat, Math.atan2(d[2], d[0]), p];
   }
   // Middle shell: a few loose patches and curved bands, for texture only.
   function loosePatches(caps, bands) {
@@ -102,12 +149,14 @@
       }
     }
     const n = pts.length / 3;
-    return { shell, rr, sec, p: new Float32Array(pts), n, sx: new Float32Array(n), sy: new Float32Array(n), d: 0, flash: 0, pad: Math.random() < 0.6, next: [], ok: false };
+    return { shell, rr, sec, p: new Float32Array(pts), n, sx: new Float32Array(n), sy: new Float32Array(n), d: 0, flash: 0, pad: rand() < 0.6, next: [], ok: false };
   }
 
   function createCore(canvas, { onSelect } = {}) {
     const ctx = canvas.getContext("2d");
-    let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, F = 1, bg = null;
+    let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, F = 1, F0 = 1, bg = null;
+    let zoom = 1, fade = 1, trans = null; // a zoom between levels: see setSections
+    let focus = null; // while zoomed into a category: the spot on the outer shell the camera stays on
     let PX = 0, PY = 0, PZ = 0, cY = 1, sY = 0, cP = 1, sP = 0;
     const cam = { yaw: 0.5, pitch: -0.2, vyaw: 0, vpitch: 0 };
     let T = 0, coreFlash = 0, alarm = 0, spawnAcc = 0, feedAcc = 0;
@@ -132,27 +181,34 @@
     // ---------- layout
     function seed() {
       traces = []; pulses = []; waves = [];
-      SHELLS[0].patches = outerPatches(sections.length);
-      SHELLS[1].patches = loosePatches(5, 3);
+      const outer = SHELLS[0].patches = focus ? clusterPatches(sections, focus) : outerPatches(sections);
       SHELLS[2].patches = null; // inner shell is whole
-      SHELLS.forEach((s, si) => {
-        for (let i = 0; i < s.n; i++) {
-          // outer traces go round the patches in turn, so every section gets its share
-          const [lat, lon, patch] = si === 0 ? pickIn([s.patches[i % s.patches.length]]) : pickIn(s.patches);
-          const rr = s.r * (1 + rnd(-0.012, 0.012)), moves = [];
-          let isLat = Math.random() < 0.5;
-          for (let k = 0, steps = 1 + ((Math.random() * 4) | 0); k < steps; k++) {
-            moves.push([isLat, (Math.random() < 0.5 ? -1 : 1) * (isLat ? rnd(0.04, 0.2) : rnd(0.05, 0.32))]);
-            isLat = !isLat;
-          }
-          const sec = patch ? patch.sec : -1;
-          traces.push(buildTrace(si, rr, lat, lon, moves, sec));
-          if (Math.random() < 0.18) { // parallel "bus" lines
-            const off = rnd(0.018, 0.03);
-            for (const k of [1, 2]) traces.push(buildTrace(si, rr, lat + off * k, lon, moves, sec));
-          }
+      const wire = (si, rr, lat, lon, sec, scale) => {
+        const moves = [];
+        let isLat = rand() < 0.5;
+        for (let k = 0, steps = 1 + ((rand() * 4) | 0); k < steps; k++) {
+          moves.push([isLat, (rand() < 0.5 ? -1 : 1) * scale * (isLat ? rnd(0.04, 0.2) : rnd(0.05, 0.32))]);
+          isLat = !isLat;
         }
-      });
+        traces.push(buildTrace(si, rr, lat, lon, moves, sec));
+        if (rand() < 0.18) { // parallel "bus" lines
+          const off = rnd(0.018, 0.03) * Math.max(0.6, scale);
+          for (const k of [1, 2]) traces.push(buildTrace(si, rr, lat + off * k, lon, moves, sec));
+        }
+      };
+      // Each patch draws its wiring from its own seed, and short enough to stay inside the patch
+      const per = focus ? Math.min(18, OUTER_PER(outer.length)) : OUTER_PER(outer.length);
+      const scale = Math.min(1, (focus ? FOCUS_CAP : outerAngle(outer.length)) / 0.6);
+      for (const p of outer) {
+        rand = seeded(p.seed);
+        for (let i = 0; i < per; i++) { const [lat, lon] = pickInCap(p); wire(0, SHELLS[0].r * (1 + rnd(-0.012, 0.012)), lat, lon, p.sec, scale); }
+      }
+      rand = seeded(7); // the inner shells are texture: the same every time
+      SHELLS[1].patches = loosePatches(5, 3);
+      for (const si of [1, 2]) {
+        const s = SHELLS[si];
+        for (let i = 0; i < s.n; i++) { const [lat, lon] = pickIn(s.patches); wire(si, s.r * (1 + rnd(-0.012, 0.012)), lat, lon, -1, 1); }
+      }
       for (const a of traces) { // a signal reaching the end of one trace can hop to a nearby one
         const ex = a.p[a.n * 3 - 3], ey = a.p[a.n * 3 - 2], ez = a.p[a.n * 3 - 1];
         for (let j = 0; j < traces.length && a.next.length < 4; j++) {
@@ -161,18 +217,23 @@
         }
       }
       spikes = [];
-      for (let i = 0; i < 110; i++) {
-        const sh = i % 4 === 3 ? 1 : 0, pts = SHELLS[sh].patches;
-        const [lat, lon, patch] = sh === 0 ? pickIn([pts[i % pts.length]]) : pickIn(pts), c = Math.cos(lat);
-        const r0 = SHELLS[sh].r * rnd(0.97, 1.03);
-        spikes.push({ dx: c * Math.cos(lon), dy: Math.sin(lat), dz: c * Math.sin(lon), r0, r1: r0 + 0.04 + Math.pow(Math.random(), 2.2) * 0.28, sh, sec: patch ? patch.sec : -1 });
+      const spike = (sh, [lat, lon], sec) => {
+        const c = Math.cos(lat), r0 = SHELLS[sh].r * rnd(0.97, 1.03);
+        spikes.push({ dx: c * Math.cos(lon), dy: Math.sin(lat), dz: c * Math.sin(lon), r0, r1: r0 + 0.04 + Math.pow(rand(), 2.2) * 0.28, sh, sec });
+      };
+      const spikesPer = Math.max(MIN_SPIKES, Math.round(82 / Math.max(outer.length, 6)));
+      for (const p of outer) { // spikes on the outside grow only from section patches
+        rand = seeded(p.seed ^ 0x5bd1e995);
+        for (let i = 0; i < spikesPer; i++) spike(0, pickInCap(p), p.sec);
       }
+      rand = seeded(11);
+      for (let i = 0; i < 28; i++) spike(1, pickIn(SHELLS[1].patches), -1);
       const inner = traces.map((t, i) => i).filter((i) => traces[i].shell === 2);
-      feeders = Array.from({ length: 30 }, () => inner[(Math.random() * inner.length) | 0]);
+      feeders = Array.from({ length: 30 }, () => inner[(rand() * inner.length) | 0]);
       arcs = Array.from({ length: 5 }, (_, i) => {
         const a = rnd(-1.4, 1.4), b = rnd(-1.4, 1.4);
         return { r: i % 2 ? rnd(0.46, 0.56) : rnd(0.78, 0.88), // in the gaps between the shells
-          span: rnd(1.6, 4.2), ph: rnd(TAU), spin: rnd(0.25, 0.7) * (Math.random() < 0.5 ? -1 : 1),
+          span: rnd(1.6, 4.2), ph: rnd(TAU), spin: rnd(0.25, 0.7) * (rand() < 0.5 ? -1 : 1),
           ca: Math.cos(a), sa: Math.sin(a), cb: Math.cos(b), sb: Math.sin(b) };
       });
       stars = Array.from({ length: 140 }, () => {
@@ -183,6 +244,7 @@
         const [x, y, z] = randDir(), r = rnd(0.3, 1.7);
         return { x: x * r, y: y * r, z: z * r, s: rnd(1.4, 3), ph: rnd(TAU), alt: i % 3 === 0 };
       });
+      rand = Math.random;
     }
 
     // ---------- signals
@@ -427,6 +489,7 @@
 
     function draw(dt) {
       if (!W || !H) return;
+      F = F0 * zoom;
       setupCam();
       for (const s of SHELLS) { const a = T * s.spin; s.cs = Math.cos(a); s.ss = Math.sin(a); }
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -447,6 +510,10 @@
       drawBackground();
       ctx.globalCompositeOperation = "source-over";
       drawFlecks();
+      if (fade < 1) { // mid-zoom: the old or new view shows through the background
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - fade; ctx.drawImage(bg, 0, 0); ctx.globalAlpha = 1;
+      }
     }
 
     // ---------- running only while someone can see it
@@ -458,7 +525,16 @@
       const dt = Math.min(0.05, (now - lastDraw) / 1000);
       lastDraw = now;
       T += dt;
-      if (!drag) {
+      if (trans) stepZoom(dt);
+      else if (!drag && focus) { // stay on the category: ease back to it after a drag, with a slight sway
+        const a = faceDir(focus);
+        cam.yaw += cam.vyaw * dt; cam.pitch += cam.vpitch * dt;
+        cam.vyaw *= Math.pow(0.05, dt); cam.vpitch *= Math.pow(0.05, dt);
+        const k = Math.min(1, dt * 1.2);
+        cam.yaw += (a.yaw + 0.07 * Math.sin(T * 0.35) - cam.yaw) * k;
+        cam.pitch += (a.pitch + 0.04 * Math.sin(T * 0.23) - cam.pitch) * k;
+        zoom += (focusZoom() - zoom) * Math.min(1, dt * 3); // e.g. after a site is added or removed
+      } else if (!drag) {
         cam.yaw += 0.12 * dt + cam.vyaw * dt;
         cam.pitch += cam.vpitch * dt;
         cam.vyaw *= Math.pow(0.12, dt); cam.vpitch *= Math.pow(0.12, dt);
@@ -471,7 +547,7 @@
     function wake() {
       const want = onScreen && !document.hidden && !reduce.matches && W > 0;
       if (want && !running) { running = true; lastDraw = performance.now(); raf = requestAnimationFrame(frame); }
-      if (!want && running) { running = false; cancelAnimationFrame(raf); }
+      if (!want && running) { running = false; cancelAnimationFrame(raf); finishZoom(); }
       if (!running && !document.hidden) draw(0); // a still picture, never a blank card
     }
 
@@ -482,13 +558,14 @@
       DPR = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(1, Math.round(W * DPR)); canvas.height = Math.max(1, Math.round(H * DPR));
       cx = W / 2; cy = H / 2;
-      F = Math.min(W, H) * 0.36 * DIST; // the sphere and its spikes about fill the shorter side
+      F = F0 = Math.min(W, H) * 0.36 * DIST; // the sphere and its spikes about fill the shorter side
       bg = null;
       wake();
     }
 
     // ---------- pointer: drag to turn it, click a patch to open that section
     function hitSection(x, y) {
+      if (trans) return -1;
       let best = -1, bestD = 14 * 14;
       for (const t of traces) {
         if (t.shell !== 0 || t.sec < 0 || !t.ok || t.d < 0.45) continue;
@@ -515,8 +592,8 @@
       if (!drag) return setHover(hitSection(...local(e)));
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now(), dts = Math.max(1, now - drag.t) / 1000;
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) { drag.moved = true; canvas.style.cursor = "grabbing"; }
-      cam.yaw += dx * 0.006; cam.pitch += dy * 0.006;
-      cam.vyaw = (dx * 0.006) / dts; cam.vpitch = (dy * 0.006) / dts;
+      cam.yaw -= dx * 0.006; cam.pitch += dy * 0.006; // the front follows your pointer: right is right, down is down
+      cam.vyaw = (-dx * 0.006) / dts; cam.vpitch = (dy * 0.006) / dts;
       drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
       if (!running) draw(0);
     };
@@ -548,11 +625,88 @@
     reduce.addEventListener("change", wake);
 
     // ---------- what the dashboard calls
-    function setSections(list) {
-      const sameShape = list.length === sections.length && list.every((s, i) => s.id === sections[i].id);
-      sections = list.map((s) => ({ ...s }));
+    // setSections(list)                          new data for the same view: patches only change colour
+    // setSections(list, { via: "in", slot: [i, n] })  fly into top-level slot i of n (a category patch) and stay
+    //                                            focused there, showing list clustered on that spot
+    // setSections(list, { via: "out", to })      pull back to the whole sphere, facing the patch `to`
+    // Pass { focus: false } with a plain update to drop a focus the dashboard no longer has.
+    function setSections(list, opts = {}) {
+      list = list.map((s) => ({ ...s }));
+      if (trans?.phase === 1) { trans.list = list; return; } // still leaving the old view: this arrives with the swap
+      if (opts.via) {
+        const c = opts.via === "in" ? fib(opts.slot[0], Math.max(opts.slot[1], SLOTS)) : null;
+        trans = { phase: 1, t: 0, list, opts, c, z0: zoom, y0: cam.yaw, p0: cam.pitch, aim: c && faceDir(c) };
+        cam.vyaw = cam.vpitch = 0;
+        setHover(-1);
+        if (!running) finishZoom();
+        if (!running) draw(0);
+        return;
+      }
+      const drop = opts.focus === false && focus;
+      if (drop) focus = null;
+      const sameShape = !drop && list.length === sections.length && list.every((s, i) => s.id === sections[i].id);
+      sections = list;
       if (!sameShape) { hover = -1; seed(); } // only rebuild when sections come or go, so the sphere doesn't jump
+      if (drop) zoom = 1;
       if (!running) draw(0);
+    }
+
+    // The camera angles that put a point of the outer shell at the front, nearest the current angles
+    function faceDir(c) {
+      const a = T * SHELLS[0].spin, cs = Math.cos(a), ss = Math.sin(a);
+      const x = c[0] * cs + c[2] * ss, y = c[1], z = -c[0] * ss + c[2] * cs;
+      const yaw = Math.atan2(z, x) + Math.PI / 2;
+      return { yaw: cam.yaw + ((((yaw - cam.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI, pitch: Math.max(-1.3, Math.min(1.3, Math.atan2(-y, Math.hypot(x, z)))) };
+    }
+    function aimAt(id) {
+      const p = SHELLS[0].patches?.[sections.findIndex((s) => s.id === id)];
+      if (p) { const a = faceDir(p.c); cam.yaw = a.yaw; cam.pitch = a.pitch; }
+    }
+    // How close to sit when focused: near enough that the cluster about fills the shorter side
+    function focusZoom() {
+      if (!focus || !W) return 1;
+      const e = FOCUS_R * Math.sqrt(Math.min(Math.max(sections.length, 1), SLOTS) / SLOTS) + FOCUS_CAP + 0.06;
+      return Math.max(1.2, Math.min(2.4, (0.4 * (DIST - Math.cos(e))) / (0.36 * DIST * Math.sin(e))));
+    }
+
+    const ZOOM_S = 0.45, NEAR = 1.8, FAR = 0.55; // seconds per half, and how far the view flies
+    const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    function swapView() {
+      sections = trans.list; hover = -1;
+      focus = trans.opts.via === "in" ? trans.c : null;
+      seed();
+      if (trans.opts.via === "out") aimAt(trans.opts.to);
+      else { const a = faceDir(focus); cam.yaw = a.yaw; cam.pitch = a.pitch; }
+      trans.phase = 2; trans.t = 0;
+      trans.z1 = focusZoom(); // where this view settles
+      trans.zs = trans.z1 * (trans.opts.via === "in" ? 0.8 : NEAR); // and where it starts: still flying in, or arriving from close up
+    }
+    function finishZoom() { // when the sphere stops mid-zoom (hidden, off screen), jump to the end
+      if (!trans) return;
+      if (trans.phase === 1) swapView();
+      zoom = trans.z1; fade = 1; trans = null;
+    }
+    function stepZoom(dt) {
+      trans.t += dt;
+      const u = Math.min(1, trans.t / ZOOM_S), e = ease(u), inward = trans.opts.via === "in";
+      if (trans.phase === 1) { // turn to the spot while flying towards it (or away), fading out
+        if (trans.aim) {
+          const a = faceDir(trans.c); // the shell keeps turning, so follow the spot
+          cam.yaw = trans.y0 + (a.yaw - trans.y0) * e; cam.pitch = trans.p0 + (a.pitch - trans.p0) * e;
+        }
+        const far = inward ? (focus ? 1.3 : NEAR) : FAR; // from one category to the next is a shorter hop
+        zoom = trans.z0 * (1 + (far - 1) * e * e);
+        fade = 1 - e;
+        if (u < 1) return;
+        swapView();
+        zoom = trans.zs; fade = 0;
+        if (inward) thought(); // arriving lights the new view up
+        return;
+      }
+      if (inward) { const a = faceDir(focus); cam.yaw = a.yaw; cam.pitch = a.pitch; }
+      zoom = trans.zs + (trans.z1 - trans.zs) * e; // settle into the new view
+      fade = e;
+      if (u >= 1) { zoom = trans.z1; fade = 1; trans = null; }
     }
     function burst(id) {
       const idx = sections.findIndex((s) => s.id === id);

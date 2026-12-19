@@ -38,6 +38,7 @@ const byId = (id) => leads.find((l) => l.id === Number(id));
 const today = () => new Date().toLocaleDateString("en-CA"); // local YYYY-MM-DD
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
+const normUrl = (u) => { u = (u || "").trim(); return !u ? null : /^https?:\/\//i.test(u) ? u : `https://${u}`; };
 
 // The cid in a Maps link identifies the business; the rest of the link can change between searches.
 function leadKey(r) {
@@ -205,7 +206,7 @@ function exportCSV(rows, name) {
 // ---------- filtering & sorting
 const isDue = (r) => !!r.follow_up && r.follow_up <= today() && !["Won", ARCHIVED, "Do not call"].includes(r.outcome);
 const matches = (r, text) => {
-  const hay = [r.name, r.category, r.phone, r.address, r.website, r.issues, r.query, r.notes].join(" ").toLowerCase();
+  const hay = [r.name, r.category, r.phone, r.address, r.website, r.new_site_url, r.issues, r.query, r.notes].join(" ").toLowerCase();
   return text.toLowerCase().split(/\s+/).every((t) => hay.includes(t));
 };
 const isFiltering = () => !!($("q").value.trim() || $("cat").value || $("readyFilter").value || statusOn.size || dueOnly);
@@ -246,8 +247,9 @@ const CHEVRON = `<svg class="chev" width="6" height="10" viewBox="0 0 6 10" fill
 const CLOSE_ICON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m1 1 10 10M11 1 1 11"/></svg>`;
 
 // ---------- board
-// "Broken ↗" links to the site; with no site it's plain text
+// "Broken ↗" links to the site; with no site it's plain text. Once you've built them one, "New site ↗" links to that.
 function siteHTML(r) {
+  if (safeUrl(r.new_site_url)) return `<a class="site new" href="${esc(r.new_site_url)}" title="${esc(hostOf(r.new_site_url))}" target="_blank" rel="noopener" draggable="false">New site<svg width="7" height="7" viewBox="0 0 7 7" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 6 6 1M2 1h4v4"/></svg></a>`;
   const label = esc(STATUS_LABEL[r.status] || r.status);
   if (!safeUrl(r.website)) return `<span class="site">${label}</span>`;
   return `<a class="site" href="${esc(r.website)}" title="${esc(hostOf(r.website))}" target="_blank" rel="noopener" draggable="false">${label}<svg width="7" height="7" viewBox="0 0 7 7" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 6 6 1M2 1h4v4"/></svg></a>`;
@@ -423,6 +425,8 @@ function detailHTML(r) {
       <label>Last called<input type="date" data-f="last_called" value="${esc(r.last_called)}"></label>
     </div>
     <label class="check"><input type="checkbox" data-f="website_ready" ${r.website_ready ? "checked" : ""}> New site is ready</label>
+    ${"new_site_url" in r ? `<label class="notes">New site link<input data-f="new_site_url" value="${esc(r.new_site_url)}" inputmode="url" placeholder="Paste the address, e.g. example.com" autocomplete="off"></label>
+    <p class="hint">Adds it to Websites in Nerve, with this lead's name and category, and starts checking it.</p>` : ""}
     <label class="notes">Notes<textarea data-f="notes" rows="4" placeholder="Add a note">${esc(r.notes)}</textarea></label>
 
     <h3>Details</h3>
@@ -587,6 +591,7 @@ $("panel").addEventListener("change", (e) => {
   const f = e.target.dataset.f; if (!f || !panel) return;
   const id = panel.id;
   showError("");
+  if (f === "new_site_url") e.target.value = normUrl(e.target.value) || "";
   saveFields(id, { [f]: f === "website_ready" ? e.target.checked : e.target.value || null }).then((ok) => { if (!ok) return; window.bus?.send("changed"); if (!undo) toast("Saved"); });
   if (f === "follow_up") e.target.classList.toggle("due", isDue(byId(id)));
   if (f !== "notes") renderBoard(); // a note saves as you click elsewhere; redrawing then would swallow that click
