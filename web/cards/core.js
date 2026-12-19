@@ -153,10 +153,12 @@
   }
 
   function createCore(canvas, { onSelect } = {}) {
-    const ctx = canvas.getContext("2d");
+    const main = canvas.getContext("2d");
+    let ctx = main; // the drawing functions draw here: the canvas, or the small blur layer while focused
     let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, F = 1, F0 = 1, bg = null;
     let zoom = 1, fade = 1, trans = null; // a zoom between levels: see setSections
     let focus = null; // while zoomed into a category: the spot on the outer shell the camera stays on
+    let dim = 0;      // 0..1: how far everything but the focused sites has faded back and blurred
     let PX = 0, PY = 0, PZ = 0, cY = 1, sY = 0, cP = 1, sP = 0;
     const cam = { yaw: 0.5, pitch: -0.2, vyaw: 0, vpitch: 0 };
     let T = 0, coreFlash = 0, alarm = 0, spawnAcc = 0, feedAcc = 0;
@@ -310,7 +312,8 @@
       for (let b = 0; b < NB; b++) { ctx.fillStyle = rgba(PAL.line, level(b, 0.04, 0.45)); ctx.fill(P[b]); }
     }
 
-    function drawTraces() {
+    const ALL = () => true, BACK = (sh) => sh > 0, FRONT = (sh) => sh === 0; // which shells to draw
+    function drawTraces(want = ALL) {
       const LP = SHELLS.map(pathSet), LPads = SHELLS.map(pathSet), RP = pathSet(), RPads = pathSet();
       const hot = new Path2D(), hotPads = new Path2D(), halo = new Path2D();
       const k = F / DIST / 330;
@@ -324,6 +327,7 @@
         t.ok = ok;
         if (!ok) continue;
         t.d = facing(zs / t.n, s.r);
+        if (!want(t.shell)) continue;
         const lit = Math.max(t.flash, Math.min(1, waveLight(t.rr))) * (0.3 + 0.7 * t.d); // back-side flashes stay muted
         const red = t.sec >= 0 && sections[t.sec]?.alert;
         let b = t.sec >= 0 && t.sec === hover ? Math.min(NB - 1, bucket(t.d) + 2) : bucket(t.d);
@@ -368,9 +372,10 @@
       }
     }
 
-    function drawSpikes() {
+    function drawSpikes(want = ALL) {
       const P = pathSet(), R = pathSet();
       for (const sp of spikes) {
+        if (!want(sp.sh)) continue;
         const s = SHELLS[sp.sh];
         if (!shellProject(s, sp.dx * sp.r0, sp.dy * sp.r0, sp.dz * sp.r0)) continue;
         const ax = PX, ay = PY, az = PZ;
@@ -410,19 +415,19 @@
       for (let b = 0; b < NB; b++) { ctx.lineWidth = 0.8 + b * 0.5; ctx.strokeStyle = rgba(PAL.line, level(b, 0.04, 0.6)); ctx.stroke(P[b]); }
     }
 
-    function drawPulses() {
+    function drawPulses(want = ALL) {
       const heads = new Path2D(), trail = new Path2D();
       project(0, 0, 0);
       const ox = PX, oy = PY, k = F / DIST / 330;
       for (const p of pulses) {
         if (p.k === 0) {
           const t = traces[feeders[p.f]];
-          if (!t.ok) continue;
+          if (!t.ok || !want(2)) continue;
           const x = ox + (t.sx[0] - ox) * p.t, y = oy + (t.sy[0] - oy) * p.t, s = 2.4 * k;
           heads.rect(x - s / 2, y - s / 2, s, s);
         } else {
           const t = traces[p.tr];
-          if (!t.ok) continue;
+          if (!t.ok || !want(t.shell)) continue;
           for (let j = 0; j < 3; j++) {
             const fi = p.i - j * 0.5;
             if (fi < 0) break;
@@ -465,7 +470,7 @@
         const k = project(f.x, f.y, f.z);
         if (!k) continue;
         const s = f.s * Math.min(1.5, k / 280);
-        ctx.globalAlpha = (0.5 + 0.5 * Math.sin(T * 2 + f.ph)) * depthA(PZ / 2);
+        ctx.globalAlpha = (0.5 + 0.5 * Math.sin(T * 2 + f.ph)) * depthA(PZ / 2) * (1 - 0.8 * dim);
         ctx.fillStyle = rgba(f.alt ? PAL.alt : PAL.hot, 1);
         ctx.fillRect(PX - s / 2, PY - s / 2, s, s);
       }
@@ -487,6 +492,42 @@
       ctx.restore();
     }
 
+    // Everything behind the focused sites, drawn small and stretched back up (which blurs it), and faded.
+    // While the fade is under way the sharp version crossfades out.
+    const haze = document.createElement("canvas"), hctx = haze.getContext("2d"), HAZE = 4;
+    function backLayer(dt) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineCap = "butt"; ctx.lineJoin = "bevel";
+      drawStars(dt);
+      drawTraces(BACK); // also works out the screen positions for the rest, front included
+      drawSpikes(BACK);
+      drawFeeders();
+      drawArcs();
+      drawPulses(BACK);
+      drawCore();
+    }
+    function drawHaze(dt) {
+      const hw = Math.ceil(canvas.width / HAZE), hh = Math.ceil(canvas.height / HAZE);
+      if (haze.width !== hw || haze.height !== hh) { haze.width = hw; haze.height = hh; }
+      hctx.setTransform(1, 0, 0, 1, 0, 0);
+      hctx.clearRect(0, 0, hw, hh);
+      hctx.setTransform(DPR / HAZE, 0, 0, DPR / HAZE, 0, 0);
+      ctx = hctx;
+      backLayer(dt);
+      ctx = main;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingQuality = "high";
+      ctx.globalAlpha = 0.55 * dim;
+      ctx.drawImage(haze, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      if (dim < 0.98) { // still fading: the sharp version on top, going out
+        ctx.globalAlpha = 1 - dim;
+        backLayer(0);
+        ctx.globalAlpha = 1;
+      }
+    }
+
     function draw(dt) {
       if (!W || !H) return;
       F = F0 * zoom;
@@ -497,15 +538,25 @@
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = "lighter";
       ctx.lineCap = "butt"; ctx.lineJoin = "bevel"; // round caps and joins nearly double the cost
-      drawStars(dt);
-      drawTraces(); // also works out the screen positions the feeders and signals use
-      drawAlerts();
-      drawSpikes();
-      drawFeeders();
-      drawArcs();
-      drawPulses();
-      drawBloom();
-      drawCore();
+      dim = !dt ? (focus ? 1 : 0) : dim + ((focus ? 1 : 0) - dim) * Math.min(1, dt * 3);
+      if (dim < 0.02) {
+        drawStars(dt);
+        drawTraces(); // also works out the screen positions the feeders and signals use
+        drawAlerts();
+        drawSpikes();
+        drawFeeders();
+        drawArcs();
+        drawPulses();
+        drawBloom();
+        drawCore();
+      } else { // focused: the rest of the brain sits back, dim and out of focus, behind the sites you're looking at
+        drawHaze(dt);
+        drawTraces(FRONT);
+        drawAlerts();
+        drawSpikes(FRONT);
+        drawPulses(FRONT);
+        drawBloom();
+      }
       ctx.globalCompositeOperation = "destination-over";
       drawBackground();
       ctx.globalCompositeOperation = "source-over";
