@@ -20,6 +20,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # Browsers cache files for 10 minutes. A new address per deploy stops an old script running on a new page.
+      - run: sed -i -E "s/(src|href)=\"([^\":?]+\.(js|css))\"/\1=\"\2?v=${GITHUB_SHA::8}\"/" $(find web -name index.html)
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

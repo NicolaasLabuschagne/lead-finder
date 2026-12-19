@@ -26,7 +26,7 @@ let db;
 let leads = [];
 let busy = false;
 let sort = { key: "reviews", dir: -1 }; // the raw count, not the lead score (which rounds reviews and adds points for site status)
-let dueOnly = false;
+let dueOnly = location.hash === "#due"; // the dashboard links here to show overdue follow-ups
 let panel = null; // { view: "lead", id, back } or { view: "legacy", q }
 const openEmpty = new Set(); // empty columns someone has expanded
 let archiveOpen = false;
@@ -82,6 +82,7 @@ function saveFields(id, changes) {
     renderPanel();
     hideToast();
     showError(`Not saved: ${error.message}`);
+    window.bus?.send("error", { message: error.message });
     return false;
   });
   saving.set(id, job);
@@ -97,11 +98,13 @@ function moveLead(id, stage) {
   const before = Object.fromEntries(Object.keys(changes).map((k) => [k, lead[k] ?? null]));
   showError("");
   saveFields(id, changes);
+  window.bus?.send("moved", { stage });
   renderBoard();
   renderPanel();
   toast(stage === ARCHIVED ? `${lead.name} moved to Not interested` : `${lead.name} moved to ${stage}`, () => {
     if (!byId(id)) return;
     saveFields(id, before);
+    window.bus?.send("changed");
     renderBoard();
     renderPanel();
   });
@@ -180,6 +183,7 @@ async function importFiles(files) {
     leads = await fetchLeads();
     render();
     if (failed.length) showError(`Import failed. ${failed.join(" / ")}`);
+    if (failed.length < files.length) window.bus?.send("imported", { added, updated });
     if (failed.length < files.length) toast(`${added} added, ${updated} updated${skipped ? `, ${skipped} skipped (no name)` : ""}`);
   } catch (e) {
     showError(`Couldn't reload leads: ${e.message}`);
@@ -458,7 +462,7 @@ function showLogin() {
   closePanel();
   hideToast();
   leads = [];
-  statusOn.clear(); dueOnly = false;
+  statusOn.clear(); dueOnly = location.hash === "#due";
   $("q").value = $("cat").value = $("readyFilter").value = "";
   $("panel").innerHTML = "";
   buildBoard();
@@ -482,7 +486,7 @@ async function showLeads() {
 
 async function start() {
   const { url, key } = window.SUPABASE_CONFIG || {};
-  if (!url || !key) return showError("Not connected yet: add your Supabase URL and publishable key to config.js.");
+  if (!url || !key) return showError("Not connected yet: add your Supabase URL and publishable key to shared/config.js.");
   if (key.startsWith("sb_secret_")) return showError("config.js contains the secret key. Use the publishable key, and rotate the secret one if this page was ever online.");
   db = supabase.createClient(url, key);
   db.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") showLogin(); });
@@ -583,7 +587,7 @@ $("panel").addEventListener("change", (e) => {
   const f = e.target.dataset.f; if (!f || !panel) return;
   const id = panel.id;
   showError("");
-  saveFields(id, { [f]: f === "website_ready" ? e.target.checked : e.target.value || null }).then((ok) => { if (ok && !undo) toast("Saved"); });
+  saveFields(id, { [f]: f === "website_ready" ? e.target.checked : e.target.value || null }).then((ok) => { if (!ok) return; window.bus?.send("changed"); if (!undo) toast("Saved"); });
   if (f === "follow_up") e.target.classList.toggle("due", isDue(byId(id)));
   if (f !== "notes") renderBoard(); // a note saves as you click elsewhere; redrawing then would swallow that click
 });

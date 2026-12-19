@@ -4,26 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Leads</title>
-<meta name="theme-color" content="#121312">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23121312'/%3E%3Crect x='3' y='7' width='10' height='2.5' rx='1.2' fill='%23484c47'/%3E%3Crect x='3' y='7' width='7' height='2.5' rx='1.2' fill='%23c6ff00'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<title>Nerve</title>
+<meta name="theme-color" content="#1b130c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231b130c'/%3E%3Crect x='3' y='3' width='4.5' height='4.5' rx='1' fill='%23ffc46e'/%3E%3Crect x='8.5' y='3' width='4.5' height='4.5' rx='1' fill='%23574535'/%3E%3Crect x='3' y='8.5' width='4.5' height='4.5' rx='1' fill='%23574535'/%3E%3Crect x='8.5' y='8.5' width='4.5' height='4.5' rx='1' fill='%23574535'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="dash.css">
 </head>
 <body>
 <header>
-  <h1>Leads</h1>
+  <h1>Nerve</h1>
   <span id="sub"></span>
   <div id="actions" hidden>
-    <input type="search" id="q" aria-label="Search leads" placeholder="Search leads and notes">
     <details class="menu" id="menu">
       <summary aria-label="More actions"><svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="14" cy="2" r="1.5"/></svg></summary>
       <div>
-        <button id="exportView">Export filtered</button>
-        <button id="exportAll">Export all</button>
         <button id="signOut">Sign out</button>
       </div>
     </details>
-    <label class="filebtn primary" id="importBtn">Import CSV<input type="file" id="file" accept=".csv" multiple></label>
   </div>
 </header>
 
@@ -37,38 +34,41 @@
     <button class="primary">Sign in</button>
   </form>
 
-  <div id="drop" hidden>
-    <strong>Drop a leads CSV here</strong>
-    <span>Or use Import CSV. Importing a business again updates it and keeps your call notes.</span>
-  </div>
-
-  <div id="app" hidden>
-    <div class="toolbar">
-      <div class="chips" id="statuses" role="group" aria-label="Current site"></div>
-      <select id="cat" aria-label="Category"><option value="">All categories</option></select>
-      <select id="readyFilter" aria-label="New site">
-        <option value="">Any new site</option>
-        <option value="yes">New site ready</option>
-        <option value="no">New site not ready</option>
-      </select>
-      <button id="dueBtn" class="chip" aria-pressed="false" hidden></button>
-      <button id="clearFilters" hidden>Clear filters</button>
-      <div class="sort">
-        <select id="sortBy" aria-label="Sort cards"></select>
-        <button id="sortDir"></button>
+  <div id="home" hidden>
+    <section class="tile health frame" aria-labelledby="healthTitle">
+      <div class="tile-head">
+        <h2 id="healthTitle">Health</h2>
+        <span id="healthState"></span>
       </div>
-    </div>
-    <p id="legacy" hidden></p>
-    <div id="board"></div>
+      <canvas id="core" role="img" aria-label="Health sphere"></canvas>
+      <ul class="legend" id="legend" aria-label="Sections"></ul>
+    </section>
+
+    <section class="tile" aria-labelledby="leadsTitle">
+      <div class="tile-head">
+        <h2 id="leadsTitle">Leads</h2>
+        <a class="open" href="leads/">Open board<svg width="7" height="7" viewBox="0 0 7 7" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 6 6 1M2 1h4v4"/></svg></a>
+      </div>
+      <div id="leadStats"><p class="quiet">Loading...</p></div>
+    </section>
+
+    <section class="tile sites" aria-labelledby="sitesTitle">
+      <div class="tile-head">
+        <h2 id="sitesTitle">Websites</h2>
+        <button class="outline" id="addSite" hidden>Add site</button>
+      </div>
+      <div id="sitesBody"><p class="quiet">Loading...</p></div>
+    </section>
   </div>
 </main>
 
-<aside id="panel" role="dialog" aria-label="Business details" tabindex="-1" inert></aside>
+<aside id="panel" role="dialog" aria-label="Site" tabindex="-1" inert></aside>
 <div id="toast" role="status"><span></span><button hidden>Undo</button></div>
 
-<script src="vendor/supabase.js"></script>
-<script src="config.js"></script>
-<script src="drag.js"></script>
-<script src="app.js"></script>
+<script src="shared/vendor/supabase.js"></script>
+<script src="shared/config.js"></script>
+<script src="shared/bus.js"></script>
+<script src="cards/core.js"></script>
+<script src="dash.js"></script>
 </body>
 </html>

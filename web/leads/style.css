@@ -1,0 +1,110 @@
+/* The board's own rules. Colours, controls, header, sign-in and the toast come from ../shared/base.css. */
+/* ---------- toolbar */
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 4px var(--gutter) 10px; }
+.toolbar select { max-width: 170px; }
+.chips { display: flex; gap: 6px; margin-right: 8px; }
+.chip { height: 28px; padding: 0 9px; border-color: var(--edge); color: var(--soft); }
+.chip:hover { border-color: var(--faint); color: var(--ink); }
+.chip[aria-pressed=true], #dueBtn[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.chip[aria-pressed=true]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.chip[aria-pressed=true] b { color: inherit; }
+#dueBtn { color: var(--due); }
+#clearFilters { color: var(--soft); font-weight: 400; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.sort { display: flex; margin-left: auto; }
+.sort select { border-radius: var(--radius) 0 0 var(--radius); }
+.sort button { width: 30px; padding: 0; margin-left: -1px; border-color: var(--edge); border-radius: 0 var(--radius) var(--radius) 0; }
+
+#legacy { padding: 0 var(--gutter) 10px; color: var(--soft); }
+#legacy button { display: inline; height: auto; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; background: none; }
+
+#app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---------- empty state */
+#drop { flex: 1; display: grid; place-content: center; gap: 4px; margin: 4px var(--gutter) var(--gutter); padding: 24px; border: 1px dashed var(--edge); border-radius: var(--radius); color: var(--soft); text-align: center; }
+#drop strong { color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
+#drop span { max-width: 46ch; }
+.file-over #drop, .file-over #board { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* ---------- board: each column is a panel. Not called takes the spare width; empty columns fold to strips */
+#board { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 16px var(--gutter) 20px; overflow: auto hidden; background: var(--wash); }
+.col { flex: 1 1 0; min-width: 212px; max-width: 320px; min-height: 0; display: flex; flex-direction: column; padding: 4px 11px 0; background: var(--column); border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--float); transition: background-color var(--ease), border-color var(--ease); }
+.col:first-child { flex-grow: 1.5; min-width: 280px; max-width: none; }
+.col h2, .col h2 button { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; }
+.col h2 { flex: none; height: 42px; }
+.col h2 button { width: calc(100% + 12px); height: 32px; margin: 0 -6px; padding: 0 6px; justify-content: flex-start; border: 0; }
+.col h2 b { font-size: 13px; letter-spacing: 0; }
+.chev { margin-left: auto; color: var(--faint); }
+.col.over { background: color-mix(in srgb, var(--ink) 6%, var(--column)); border-color: var(--faint); }
+
+.col.folded { flex: 0 0 44px; min-width: 0; padding: 0; }
+.col.folded:hover { border-color: var(--edge); }
+.col.folded h2 { flex: 1; height: auto; min-height: 0; }
+.col.folded h2 button { width: 100%; height: 100%; margin: 0; padding: 16px 0; flex-direction: column; border-radius: 9px; }
+.col.folded span { writing-mode: vertical-rl; }
+.col.folded .list { display: none; }
+
+/* Cards tile when the column is wide enough for two. The 4px overhang leaves room for the
+   selected card's ring; cards fade out under the heading. */
+.list { flex: 1; min-height: 0; margin: 0 -4px; padding: 8px 4px 28px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); align-content: start; gap: 8px; -webkit-mask: linear-gradient(transparent, #000 8px, #000 calc(100% - 28px), transparent); mask: linear-gradient(transparent, #000 8px, #000 calc(100% - 28px), transparent); }
+.nothing { padding: 2px 0; color: var(--faint); }
+
+.card { min-width: 0; display: flex; flex-direction: column; padding: 8px 10px; background: transparent; border: 1px solid var(--rule); border-radius: var(--radius); line-height: 17px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; transition: border-color var(--ease), box-shadow var(--ease), opacity var(--ease); }
+.card:hover { border-color: var(--faint); }
+.card.due { border-color: var(--due-edge); }
+.card.sel { border-color: #1b130c; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px #1b130c; }
+.top { display: flex; align-items: baseline; gap: 8px; }
+.card .name { min-width: 0; margin-right: auto; font-weight: 600; overflow-wrap: anywhere; }
+.reviews { flex: none; font-size: 12px; color: var(--soft); }
+.reviews span { color: var(--faint); margin-left: 2px; }
+.cat { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .phone { font-weight: 500; }
+.phone.none, .call.none { color: var(--faint); font-weight: 400; }
+.contact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 5px; }
+.site { flex: none; font-size: 12px; color: var(--soft); }
+.site svg { margin-left: 4px; }
+.card.lifted { opacity: .35; outline: none; }
+.ghost { position: fixed; z-index: 20; top: 0; left: 0; pointer-events: none; background: var(--paper); border-color: var(--edge); box-shadow: var(--lift) !important; transition: none; }
+.dragging-card, .dragging-card * { cursor: grabbing !important; }
+
+/* ---------- side panel */
+.panel-open.dragging-card #panel { transform: translateX(100%); pointer-events: none; } /* uncover the columns behind it */
+.where { display: flex; align-items: center; gap: 7px; color: var(--soft); }
+.back { margin-left: -10px; color: var(--soft); }
+#panel > .cat { font-size: 13px; white-space: normal; }
+.call { display: inline-block; margin-top: 10px; font-size: 17px; line-height: 24px; font-weight: 500; }
+.stages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.stages button { justify-content: flex-start; gap: 8px; border-color: var(--rule); font-weight: 400; }
+.stages button:hover { border-color: var(--edge); }
+.stages button[aria-pressed=true] { background: var(--accent); border-color: #1b130c; color: var(--on-accent); font-weight: 650; }
+.stages button[aria-pressed=true] .dot { background: var(--on-accent); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 18px; }
+.pair label, .notes { display: grid; gap: 6px; font-weight: 600; }
+.pair input, .notes textarea { width: 100%; font-weight: 400; }
+.pair input.due { color: var(--due); }
+.check { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 14px 0; cursor: pointer; }
+.notes textarea { height: auto; min-height: 88px; padding: 7px 9px; resize: vertical; field-sizing: content; }
+#panelQ { width: 100%; margin-bottom: 6px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.item > div { flex: 1; min-width: 0; }
+.item .name { height: auto; padding: 0; font-weight: 600; white-space: normal; text-align: left; background: none; }
+.item:hover .name { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 2px; }
+.item select { flex: none; width: 112px; }
+
+/* ---------- smaller screens */
+@media (max-width: 1180px) {
+  .toolbar { overflow-x: auto; }
+  .toolbar > * { flex: none; }
+}
+@media (max-width: 700px) {
+  .chip { height: 36px; }
+  #q { order: 5; width: 100%; margin: 0; }
+  #q, .toolbar select { font-size: 16px; }
+  .toolbar select { max-width: 200px; }
+  #board { scroll-snap-type: x proximity; }
+  .col:not(.folded) { flex: 0 0 82vw; max-width: none; scroll-snap-align: center; }
+  .dragging-card #board { scroll-snap-type: none; }
+  .contact { padding-top: 0; }
+  .card .phone, .card .site { padding-block: 6px; }
+  .card .phone { font-size: 15px; }
+  .item select { width: 128px; }
+}

@@ -35,14 +35,25 @@ Notes are saved in your browser, but use **Export all** regularly as a backup. L
 
 ## Website with a database (Supabase)
 
-`web/` is a sales board backed by Supabase. Sign in, import CSVs, and each business becomes a card you drag from Not called to Won. Click a card for its details, notes and follow-up date. Not interested leads leave the active stages but can be restored from the **Not interested** column, which is folded away after Won. Importing a business again updates its details and keeps its stage and notes.
+`web/` is **Nerve**, a dashboard backed by Supabase. Its home page has one card per area. The **Health** card is a turning sphere: each section has its own patch, and a patch turns red when that section has a problem (for now, a lead stage with follow-ups due). Click a red patch, or its name under the sphere, to open what needs doing. The **Leads** card counts leads by stage and opens the board. The **Websites** card lists the client sites you look after. Click one to log problems and edits, tick them off, and keep notes such as logins and hosting. A site is an issue when it has an open problem, something past its due date, or it doesn't respond. While the dashboard is open it checks each site every 5 minutes. The browser can only tell whether a site answers, not whether its pages look right.
+
+| Folder | What it holds |
+|---|---|
+| `web/index.html`, `dash.js`, `dash.css` | The dashboard home |
+| `web/cards/` | Dashboard cards. `core.js` is the Health sphere |
+| `web/leads/` | The lead board |
+| `web/shared/` | What every page uses: Supabase settings, fonts, colours, and the sign-in |
+
+Signing in on one page signs you in on all of them. An open dashboard tab updates by itself when you change something on the board.
+
+The board (`web/leads/`): sign in, import CSVs, and each business becomes a card you drag from Not called to Won. Click a card for its details, notes and follow-up date. Not interested leads leave the active stages but can be restored from the **Not interested** column, which is folded away after Won. Importing a business again updates its details and keeps its stage and notes.
 
 1. Create a project at supabase.com.
-2. SQL Editor → New query → paste `supabase/schema.sql` → Run.
+2. SQL Editor → New query → paste `supabase/schema.sql` → Run. If you set this up before the Websites card existed, run `supabase/add-sites.sql` the same way instead. It only adds the two website tables.
 3. Authentication → Users → Add user → create your email and password (tick auto-confirm).
 4. Authentication → Sign In / Providers → turn off "Allow new users to sign up".
-5. Put the project URL and **publishable** key in `web/config.js`. Never use the secret key there.
-6. Open `web/index.html` to use it locally.
+5. Put the project URL and **publishable** key in `web/shared/config.js`. Never use the secret key there.
+6. To use it locally in VS Code, install the Live Server extension and click **Go Live** in the status bar. This project tells it to serve only the `web` folder, so Nerve opens at http://127.0.0.1:5500/ and the board at /leads/.
 7. To put it online with GitHub Pages: push this project to a GitHub repo on the `main` branch, then set Settings → Pages → Source to **GitHub Actions**. Every push to `main` then publishes the `web` folder. `.gitignore` keeps `.env` and all CSVs out of the repo; don't upload files through the GitHub website, which ignores it.
 
 To bring over notes from the old `viewer.html`, use its **Export all** and import that CSV on the site.

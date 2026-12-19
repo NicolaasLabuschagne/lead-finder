@@ -1,0 +1,4 @@
+{
+  // Live Server: serve only the website, never .env or the lead CSVs in the project folder
+  "liveServer.settings.root": "/web"
+}
